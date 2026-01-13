@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CHECKMATE</title>
+    <style>
+        :root {
+            --bg-dark: #121212; --panel-bg: #1e1e1e; --accent: #779556;
+            --white-sq: #ebecd0; --black-sq: #779556; --highlight: rgba(246, 246, 105, 0.8);
+        }
+        body { background: var(--bg-dark); color: #fff; font-family: 'Segoe UI', sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+        .container { background: var(--panel-bg); padding: 2rem; border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.5); width: 100%; max-width: 450px; text-align: center; position: relative; }
+        .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+        select, button { background: #2a2a2a; border: 1px solid #3d3d3d; color: white; padding: 10px; border-radius: 6px; cursor: pointer; }
+        button { grid-column: span 2; background: var(--accent); font-weight: bold; border: none; }
+        .top { display: flex; justify-content: space-around; background: #151515; padding: 12px; border-radius: 8px; margin-bottom: 15px; font-family: monospace; font-size: 1.2rem; }
+        .board { display: grid; grid-template-columns: repeat(8, 1fr); border: 4px solid #111; user-select: none; }
+        .square { aspect-ratio: 1/1; display: flex; justify-content: center; align-items: center; font-size: clamp(26px, 10vw, 42px); cursor: pointer; }
+        .white { background: var(--white-sq); color: #444; }
+        .black { background: var(--black-sq); color: #fff; }
+        .selected { background: var(--highlight) !important; }
+        #turn { margin: 15px 0; font-weight: bold; color: var(--accent); text-transform: uppercase; }
+        .footer { margin-top: 20px; font-size: 0.85rem; color: #666; border-top: 1px solid #333; padding-top: 15px; letter-spacing: 0.5px; }
+        .footer b { color: var(--accent); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>CHECKMATE ♟️</h1>
+    <div class="controls">
+        <select id="mode"><option value="ai">Vs AI</option><option value="pvp">PvP</option></select>
+        <select id="level">
+            <option value="beginner">Beginner</option>
+            <option value="intermediate">Intermediate</option>
+            <option value="grandmaster">Grandmaster</option>
+        </select>
+        <button onclick="restart()">New Game</button>
+    </div>
+    <div class="top">
+        <div>W <span id="wt">10:00</span></div>
+        <div>B <span id="bt">10:00</span></div>
+    </div>
+    <div id="board" class="board"></div>
+    <div id="turn">Turn: White</div>
+
+    <div class="footer">
+        Made by <b>Rudra Patil</b> & <b>Advik Jain</b>
+    </div>
+</div>
+
+<script>
+    let board = [];
+    let turn = "white", selected = null, gameOver = false;
+    let whiteTime = 600, blackTime = 600;
+
+    const pieces = { r:"♜", n:"♞", b:"♝", q:"♛", k:"♚", p:"♟", R:"♖", N:"♘", B:"♗", Q:"♕", K:"♔", P:"♙" };
+    const weights = { p:10, n:30, b:30, r:50, q:90, k:900, P:-10, N:-30, B:-30, R:-50, Q:-90, K:-900 };
+
+    function restart() {
+        board = [
+            ['r','n','b','q','k','b','n','r'],['p','p','p','p','p','p','p','p'],
+            ['.','.','.','.','.','.','.','.'],['.','.','.','.','.','.','.','.'],
+            ['.','.','.','.','.','.','.','.'],['.','.','.','.','.','.','.','.'],
+            ['P','P','P','P','P','P','P','P'],['R','N','B','Q','K','B','N','R']
+        ];
+        turn = "white"; selected = null; gameOver = false;
+        whiteTime = blackTime = 600; draw();
+    }
+
+    function canMove(fr, fc, tr, tc, p, target, b) {
+        if (fr === tr && fc === tc) return false;
+        if (target !== "." && (p === p.toUpperCase()) === (target === target.toUpperCase())) return false;
+        const dr = Math.abs(tr - fr), dc = Math.abs(tc - fc), pType = p.toLowerCase();
+        
+        if (pType === 'p') {
+            const dir = p === 'P' ? -1 : 1;
+            if (fc === tc && target === ".") {
+                if (tr - fr === dir) return true;
+                if (tr - fr === 2 * dir && (fr === (p === 'P' ? 6 : 1)) && b[fr + dir][fc] === ".") return true;
+            }
+            if (dr === 1 && dc === 1 && target !== ".") return true;
+            return false;
+        }
+        if (pType === 'n') return (dr === 2 && dc === 1) || (dr === 1 && dc === 2);
+        if (pType === 'k') return dr <= 1 && dc <= 1;
+        
+        const rStep = Math.sign(tr - fr), cStep = Math.sign(tc - fc);
+        if ((pType === 'r' && (fr === tr || fc === tc)) || (pType === 'b' && dr === dc) || (pType === 'q' && (fr === tr || fc === tc || dr === dc))) {
+            let r = fr + rStep, c = fc + cStep;
+            while (r !== tr || c !== tc) { if (b[r][c] !== ".") return false; r += rStep; c += cStep; }
+            return true;
+        }
+        return false;
+    }
+
+    function draw() {
+        const boardEl = document.getElementById("board");
+        boardEl.innerHTML = "";
+        for(let r=0; r<8; r++) for(let c=0; c<8; c++) {
+            const sq = document.createElement("div");
+            sq.className = `square ${(r+c)%2 ? 'black' : 'white'} ${selected?.r===r && selected?.c===c ? 'selected':''}`;
+            sq.textContent = pieces[board[r][c]] || "";
+            sq.onclick = () => handleClick(r, c);
+            boardEl.appendChild(sq);
+        }
+        document.getElementById("turn").textContent = `Turn: ${turn}`;
+    }
+
+    function handleClick(r, c) {
+        if (gameOver) return;
+        const p = board[r][c], isMyPiece = p !== "." && (turn === "white" ? p === p.toUpperCase() : p === p.toLowerCase());
+        if (selected && canMove(selected.r, selected.c, r, c, board[selected.r][selected.c], p, board)) {
+            executeMove(selected.r, selected.c, r, c);
+        } else { selected = isMyPiece ? {r, c} : null; draw(); }
+    }
+
+    function executeMove(fr, fc, tr, tc) {
+        if (board[tr][tc].toLowerCase() === 'k') { alert(turn.toUpperCase() + " WINS!"); gameOver = true; }
+        board[tr][tc] = board[fr][fc]; board[fr][fc] = ".";
+        if (board[tr][tc] === 'P' && tr === 0) board[tr][tc] = 'Q';
+        if (board[tr][tc] === 'p' && tr === 7) board[tr][tc] = 'q';
+        turn = turn === "white" ? "black" : "white"; selected = null; draw();
+        if (!gameOver && document.getElementById("mode").value === "ai" && turn === "black") setTimeout(aiMove, 500);
+    }
+
+    function aiMove() {
+        const lv = document.getElementById("level").value;
+        let moves = getAllMoves(board, 'black');
+        if (!moves.length) return;
+        let choice = lv === "beginner" ? moves[Math.floor(Math.random() * moves.length)] : 
+                     lv === "intermediate" ? moves.sort((a,b) => b.score - a.score)[0] : 
+                     minimax(board, 2, true).move;
+        executeMove(choice.fr, choice.fc, choice.tr, choice.tc);
+    }
+
+    function getAllMoves(b, side) {
+        let moves = [];
+        for(let r=0; r<8; r++) for(let c=0; c<8; c++) {
+            const p = b[r][c];
+            if (p !== "." && (side === 'white' ? p === p.toUpperCase() : p === p.toLowerCase())) {
+                for(let tr=0; tr<8; tr++) for(let tc=0; tc<8; tc++) {
+                    if (canMove(r, c, tr, tc, p, b[tr][tc], b)) {
+                        let score = b[tr][tc] !== "." ? Math.abs(weights[b[tr][tc]]) : 0;
+                        moves.push({fr:r, fc:c, tr, tc, score});
+                    }
+                }
+            }
+        }
+        return moves;
+    }
+
+    function minimax(currBoard, depth, isMaximizing) {
+        if (depth === 0) return { score: evaluate(currBoard) };
+        let moves = getAllMoves(currBoard, isMaximizing ? 'black' : 'white');
+        if (isMaximizing) {
+            let best = { score: -10000 };
+            for (let m of moves) {
+                let nextBoard = currBoard.map(row => [...row]);
+                nextBoard[m.tr][m.tc] = nextBoard[m.fr][m.fc]; nextBoard[m.fr][m.fc] = ".";
+                let res = minimax(nextBoard, depth - 1, false);
+                if (res.score > best.score) { best = { score: res.score, move: m }; }
+            }
+            return best;
+        } else {
+            let best = { score: 10000 };
+            for (let m of moves) {
+                let nextBoard = currBoard.map(row => [...row]);
+                nextBoard[m.tr][m.tc] = nextBoard[m.fr][m.fc]; nextBoard[m.fr][m.fc] = ".";
+                let res = minimax(nextBoard, depth - 1, true);
+                if (res.score < best.score) { best = { score: res.score, move: m }; }
+            }
+            return best;
+        }
+    }
+
+    function evaluate(b) {
+        let s = 0;
+        for(let r=0; r<8; r++) for(let c=0; c<8; c++) if(b[r][c] !== ".") s += weights[b[r][c]];
+        return s;
+    }
+
+    setInterval(() => {
+        if (gameOver) return;
+        if (turn === "white") whiteTime--; else blackTime--;
+        document.getElementById("wt").textContent = format(whiteTime);
+        document.getElementById("bt").textContent = format(blackTime);
+    }, 1000);
+    function format(t) { return Math.floor(t/60) + ":" + String(t%60).padStart(2, "0"); }
+    restart();
+</script>
+</body>
+</html>
